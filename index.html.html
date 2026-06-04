@@ -1,0 +1,1380 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>역사 타임라인 순서 맞추기 - 중3 역사 교과서 연동</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts Inter & Noto Sans KR -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Noto+Sans+KR:wght@300;400;500;700;900&display=swap" rel="stylesheet">
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        body {
+            font-family: 'Noto Sans KR', 'Inter', sans-serif;
+            background-color: #f8fafc;
+        }
+        /* Custom drag & drop visual feedback */
+        .dragging {
+            opacity: 0.5;
+            transform: scale(0.98);
+            border: 2px dashed #6366f1 !important;
+        }
+        .drop-target {
+            border: 2px dashed #4f46e5;
+        }
+        /* Gradient Backgrounds */
+        .bg-gradient-academic {
+            background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
+        }
+        /* Card smooth transition */
+        .history-card {
+            transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+        }
+        .history-card:hover {
+            transform: translateY(-2px);
+        }
+        /* Custom scrollbar */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col justify-between text-slate-800">
+
+<script>
+    // Simple synthesized audio feedback using Web Audio API (No external file dependency)
+    const AudioContext = window.AudioContext || window.webkitAudioContext;
+    let audioCtx = null;
+
+    function initAudio() {
+        if (!audioCtx) {
+            audioCtx = new AudioContext();
+        }
+    }
+
+    function playSound(type) {
+        try {
+            initAudio();
+            if (!audioCtx) return;
+            
+            const osc = audioCtx.createOscillator();
+            const gainNode = audioCtx.createGain();
+            osc.connect(gainNode);
+            gainNode.connect(audioCtx.destination);
+
+            if (type === 'click') {
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(600, audioCtx.currentTime);
+                gainNode.gain.setValueAtTime(0.05, audioCtx.currentTime);
+                gainNode.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.1);
+                osc.start();
+                osc.stop(audioCtx.currentTime + 0.1);
+            } else if (type === 'success') {
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(523.25, audioCtx.currentTime); // C5
+                osc.frequency.setValueAtTime(659.25, audioCtx.currentTime + 0.1); // E5
+                osc.frequency.setValueAtTime(783.99, audioCtx.currentTime + 0.2); // G5
+                osc.frequency.setValueAtTime(1046.50, audioCtx.currentTime + 0.3); // C6
+                gainNode.gain.setValueAtTime(0.1, audioCtx.currentTime);
+                gainNode.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.5);
+                osc.start();
+                osc.stop(audioCtx.currentTime + 0.5);
+            } else if (type === 'fail') {
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(220, audioCtx.currentTime); // A3
+                osc.frequency.setValueAtTime(147, audioCtx.currentTime + 0.15); // D3
+                gainNode.gain.setValueAtTime(0.1, audioCtx.currentTime);
+                gainNode.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.4);
+                osc.start();
+                osc.stop(audioCtx.currentTime + 0.4);
+            } else if (type === 'swap') {
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(440, audioCtx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(880, audioCtx.currentTime + 0.15);
+                gainNode.gain.setValueAtTime(0.03, audioCtx.currentTime);
+                gainNode.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.15);
+                osc.start();
+                osc.stop(audioCtx.currentTime + 0.15);
+            }
+        } catch (e) {
+            console.log('Audio playback not supported or blocked by browser policy');
+        }
+    }
+</script>
+
+<header class="bg-gradient-academic text-white shadow-xl py-6 px-4 md:px-8 relative overflow-hidden">
+    <!-- Background design element -->
+    <div class="absolute right-0 top-0 opacity-10 pointer-events-none transform translate-x-12 -translate-y-12">
+        <i class="fa-solid fa-hourglass-half text-[12rem]"></i>
+    </div>
+    
+    <div class="max-w-6xl mx-auto flex flex-col md:flex-row justify-between items-center gap-4 relative z-10">
+        <div class="text-center md:text-left">
+            <div class="flex items-center justify-center md:justify-start gap-3 mb-1">
+                <span class="bg-amber-500 text-slate-950 font-extrabold text-xs px-2.5 py-1 rounded-full uppercase tracking-wider">중학교 3학년 역사</span>
+                <span class="text-slate-300 text-xs flex items-center gap-1">
+                    <i class="fa-solid fa-book-open"></i> 역사 ② 교육과정 연동
+                </span>
+            </div>
+            <h1 class="text-2xl md:text-3xl font-extrabold tracking-tight">
+                <span class="text-amber-400">타임라인</span> 역사 순서 맞추기 
+            </h1>
+            <p class="text-slate-300 text-sm mt-1">사건의 인과 관계와 흐름을 직관적으로 완성해 보세요!</p>
+        </div>
+        
+        <!-- Stats and Menu triggers -->
+        <div class="flex items-center gap-3">
+            <div class="bg-slate-800/80 backdrop-blur-sm border border-slate-700/50 px-4 py-2 rounded-xl flex items-center gap-3">
+                <div class="text-center">
+                    <div class="text-[10px] text-slate-400 font-medium uppercase">현재 점수</div>
+                    <div class="text-lg font-bold text-amber-400" id="current-score">0 XP</div>
+                </div>
+                <div class="h-8 w-[1px] bg-slate-700"></div>
+                <div class="text-center">
+                    <div class="text-[10px] text-slate-400 font-medium uppercase">최고 기록</div>
+                    <div class="text-lg font-bold text-emerald-400" id="high-score">0 XP</div>
+                </div>
+            </div>
+            
+            <button onclick="toggleTimelineModal(true)" class="bg-indigo-600 hover:bg-indigo-500 transition-colors px-4 py-2.5 rounded-xl font-bold text-sm flex items-center gap-2 shadow-lg shadow-indigo-900/40">
+                <i class="fa-solid fa-timeline text-amber-300"></i> 교과서 연표 사전
+            </button>
+        </div>
+    </div>
+</header>
+
+<main class="max-w-6xl mx-auto px-4 py-8 flex-grow w-full">
+    
+    <!-- Welcome & Chapter Selector view -->
+    <section id="setup-view" class="space-y-8 animate-fade-in">
+        <div class="bg-white rounded-2xl p-6 md:p-8 shadow-md border border-slate-200/80">
+            <h2 class="text-xl font-bold text-slate-900 flex items-center gap-2 mb-4">
+                <i class="fa-solid fa-graduation-cap text-indigo-600"></i> 
+                공부할 역사 단원을 선택하세요
+            </h2>
+            
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4" id="chapters-list">
+                <!-- Unit 1 -->
+                <label class="relative flex flex-col p-5 bg-slate-50 hover:bg-slate-100/80 border-2 border-slate-200 rounded-xl cursor-pointer transition-all select-none group" id="unit-label-1">
+                    <input type="checkbox" name="units" value="1" checked class="absolute top-4 right-4 w-5 h-5 text-indigo-600 border-slate-300 rounded focus:ring-indigo-500">
+                    <div class="flex items-start gap-3">
+                        <span class="bg-indigo-100 text-indigo-800 font-bold text-xs px-2.5 py-1 rounded-md mt-0.5">단원 1</span>
+                        <div>
+                            <span class="block text-base font-bold text-slate-900 group-hover:text-indigo-700 transition-colors">선사시대~삼국의 성립</span>
+                            <span class="block text-xs text-slate-500 mt-1">구석기·신석기·청동기 인류의 정착과 생활상, 고조선의 건국과 위만의 철기 전래, 부여와 고구려, 옥저·동예 및 삼한의 성장, 삼국(고구려·백제·신라)의 기틀 마련</span>
+                        </div>
+                    </div>
+                </label>
+
+                <!-- Unit 2 -->
+                <label class="relative flex flex-col p-5 bg-slate-50 hover:bg-slate-100/80 border-2 border-slate-200 rounded-xl cursor-pointer transition-all select-none group" id="unit-label-2">
+                    <input type="checkbox" name="units" value="2" checked class="absolute top-4 right-4 w-5 h-5 text-indigo-600 border-slate-300 rounded focus:ring-indigo-500">
+                    <div class="flex items-start gap-3">
+                        <span class="bg-teal-100 text-teal-800 font-bold text-xs px-2.5 py-1 rounded-md mt-0.5">단원 2</span>
+                        <div>
+                            <span class="block text-base font-bold text-slate-900 group-hover:text-teal-700 transition-colors">삼국의 성립~발해의 건국</span>
+                            <span class="block text-xs text-slate-500 mt-1">삼국의 중앙 집권과 전성기 영토 확장, 백제와 고구려의 성쇠와 살수·안시성 등 외세 격퇴전, 나당동맹을 거쳐 백제와 고구려의 멸망, 그리고 매소성과 기벌포 전투를 통한 삼국통일의 완성</span>
+                        </div>
+                    </div>
+                </label>
+
+                <!-- Unit 3 -->
+                <label class="relative flex flex-col p-5 bg-slate-50 hover:bg-slate-100/80 border-2 border-slate-200 rounded-xl cursor-pointer transition-all select-none group" id="unit-label-3">
+                    <input type="checkbox" name="units" value="3" checked class="absolute top-4 right-4 w-5 h-5 text-indigo-600 border-slate-300 rounded focus:ring-indigo-500">
+                    <div class="flex items-start gap-3">
+                        <span class="bg-rose-100 text-rose-800 font-bold text-xs px-2.5 py-1 rounded-md mt-0.5">단원 3</span>
+                        <div>
+                            <span class="block text-base font-bold text-slate-900 group-hover:text-rose-700 transition-colors">발해의 건국~후삼국 통일</span>
+                            <span class="block text-xs text-slate-500 mt-1">대조영의 동모산 발해 건국 및 해동성국 발전, 장보고의 청해진 해양 무역, 신라 하대 원종·애노의 봉기 등 대혼란 속 호족과 후삼국(후백제·후고구려) 대두, 고려 개창과 발해 멸망, 후삼국 통일</span>
+                        </div>
+                    </div>
+                </label>
+
+                <!-- Unit 4 -->
+                <label class="relative flex flex-col p-5 bg-slate-50 hover:bg-slate-100/80 border-2 border-slate-200 rounded-xl cursor-pointer transition-all select-none group" id="unit-label-4">
+                    <input type="checkbox" name="units" value="4" checked class="absolute top-4 right-4 w-5 h-5 text-indigo-600 border-slate-300 rounded focus:ring-indigo-500">
+                    <div class="flex items-start gap-3">
+                        <span class="bg-amber-100 text-amber-800 font-bold text-xs px-2.5 py-1 rounded-md mt-0.5">단원 4</span>
+                        <div>
+                            <span class="block text-base font-bold text-slate-900 group-hover:text-amber-700 transition-colors">후삼국 통일~조선의 성립</span>
+                            <span class="block text-xs text-slate-500 mt-1">고려 광종의 노비안검법 등 개혁과 성종의 체제 정비, 서희의 강동 6주 외교 담판, 묘청의 서경 천도, 무신정변과 몽골의 침입에 맞선 삼별초의 항쟁, 공민왕의 반원 자주책, 위화도 회군과 조선의 건국</span>
+                        </div>
+                    </div>
+                </label>
+            </div>
+        </div>
+
+        <!-- Setting Options: Difficulty & Game Start -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <div class="bg-white rounded-2xl p-6 shadow-md border border-slate-200/80 md:col-span-1">
+                <h3 class="text-lg font-bold text-slate-900 mb-3 flex items-center gap-2">
+                    <i class="fa-solid fa-sliders text-indigo-600"></i> 난이도 설정
+                </h3>
+                <div class="space-y-2">
+                    <label class="flex items-center gap-3 p-3 bg-slate-50 hover:bg-slate-100 rounded-xl cursor-pointer transition-all border border-slate-200">
+                        <input type="radio" name="difficulty" value="3" class="w-4 h-4 text-indigo-600">
+                        <div>
+                            <span class="block text-sm font-bold text-slate-900">초급 (3개 배치)</span>
+                            <span class="block text-xs text-slate-500">역사 초보자를 위한 수월한 순서 맞추기</span>
+                        </div>
+                    </label>
+                    <label class="flex items-center gap-3 p-3 bg-indigo-50/50 hover:bg-indigo-50 border-2 border-indigo-200 rounded-xl cursor-pointer transition-all">
+                        <input type="radio" name="difficulty" value="4" checked class="w-4 h-4 text-indigo-600">
+                        <div>
+                            <span class="block text-sm font-bold text-indigo-900">중급 (4개 배치)</span>
+                            <span class="block text-xs text-indigo-600">중학교 시험을 확실하게 대비하기 좋은 단계</span>
+                        </div>
+                    </label>
+                    <label class="flex items-center gap-3 p-3 bg-slate-50 hover:bg-slate-100 rounded-xl cursor-pointer transition-all border border-slate-200">
+                        <input type="radio" name="difficulty" value="5" class="w-4 h-4 text-indigo-600">
+                        <div>
+                            <span class="block text-sm font-bold text-slate-900">고급 (5개 배치)</span>
+                            <span class="block text-xs text-slate-500">최상위권을 향한 아주 치밀한 순서 배열</span>
+                        </div>
+                    </label>
+                </div>
+            </div>
+
+            <!-- Guidelines and Action -->
+            <div class="bg-white rounded-2xl p-6 shadow-md border border-slate-200/80 md:col-span-2 flex flex-col justify-between">
+                <div>
+                    <h3 class="text-lg font-bold text-slate-900 mb-3 flex items-center gap-2">
+                        <i class="fa-solid fa-circle-question text-amber-500"></i> 게임 진행 규칙
+                    </h3>
+                    <ul class="text-sm text-slate-600 space-y-2.5">
+                        <li class="flex items-start gap-2">
+                            <i class="fa-solid fa-check text-indigo-500 mt-1 text-xs"></i>
+                            <span>선택한 단원의 역사 사건들이 무작위로 뒤섞여 출제됩니다.</span>
+                        </li>
+                        <li class="flex items-start gap-2">
+                            <i class="fa-solid fa-check text-indigo-500 mt-1 text-xs"></i>
+                            <span>사건 카드를 드래그하거나 우측의 <i class="fa-solid fa-arrow-up text-xs"></i><i class="fa-solid fa-arrow-down text-xs"></i> 버튼을 눌러 <strong>위에서 아래 방향으로 오래된 순(연대순)</strong>으로 배치하세요.</span>
+                        </li>
+                        <li class="flex items-start gap-2">
+                            <i class="fa-solid fa-check text-indigo-500 mt-1 text-xs"></i>
+                            <span>정답을 맞추면 난이도별 점수를 획득하며 연속 정답 보너스가 붙습니다!</span>
+                        </li>
+                    </ul>
+                </div>
+
+                <div class="mt-6 flex gap-3">
+                    <button onclick="startGame()" class="flex-grow bg-gradient-to-r from-indigo-600 to-indigo-700 hover:from-indigo-500 hover:to-indigo-600 text-white font-extrabold text-base py-4 px-6 rounded-xl shadow-lg shadow-indigo-200 hover:shadow-indigo-300 transition-all text-center flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-play"></i> 역사 타임라인 도전 시작!
+                    </button>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section id="game-view" class="hidden space-y-6 animate-fade-in">
+        <!-- Dashboard bar inside Game -->
+        <div class="flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-3 bg-white p-4 rounded-xl border border-slate-200/80 shadow-sm">
+            <div class="flex items-center gap-3">
+                <button onclick="exitToLobby()" class="text-slate-400 hover:text-slate-600 p-2 hover:bg-slate-100 rounded-lg transition-all" title="처음으로">
+                    <i class="fa-solid fa-arrow-left text-lg"></i>
+                </button>
+                <div class="h-6 w-[1px] bg-slate-200"></div>
+                <div>
+                    <span class="text-xs text-slate-500 font-medium">현재 진행 중인 단원</span>
+                    <h4 class="text-sm font-bold text-slate-900 flex items-center gap-1.5" id="game-active-units">
+                        근대 수립 운동 외..
+                    </h4>
+                </div>
+            </div>
+            
+            <div class="flex items-center justify-between sm:justify-end gap-4">
+                <div class="flex items-center gap-2">
+                    <span class="text-xs text-slate-500">연속 정답:</span>
+                    <span id="streak-badge" class="bg-amber-100 text-amber-800 text-xs font-black px-2.5 py-1 rounded-full flex items-center gap-1">
+                        <i class="fa-solid fa-fire animate-bounce"></i> <span id="streak-count">0</span>회
+                    </span>
+                </div>
+                <div class="h-6 w-[1px] bg-slate-200"></div>
+                <!-- Mini Timer -->
+                <div class="flex items-center gap-1.5 text-slate-600">
+                    <i class="fa-regular fa-clock"></i>
+                    <span class="text-sm font-mono font-bold" id="game-timer">00:00</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Main Timeline Workspace -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+            
+            <!-- Cards Assembly Area (Column 1 & 2) -->
+            <div class="lg:col-span-2 space-y-4">
+                <!-- Timeline indicator headers -->
+                <div class="flex justify-between items-center px-4 text-xs font-bold text-indigo-600 tracking-wider">
+                    <span class="flex items-center gap-1.5 uppercase">
+                        <i class="fa-solid fa-chevron-down"></i> 가장 과거 (가장 먼저 일어난 사건)
+                    </span>
+                    <span class="bg-indigo-50 px-2 py-1 rounded">오래된 순 정렬</span>
+                </div>
+
+                <!-- Vertical Track & Cards -->
+                <div class="relative pl-6 py-2">
+                    <!-- Absolute timeline line behind cards -->
+                    <div class="absolute left-9 top-0 bottom-0 w-1 bg-gradient-to-b from-indigo-200 via-indigo-300 to-indigo-200 rounded-full"></div>
+                    
+                    <!-- Dynamic Cards container -->
+                    <div class="space-y-4 relative z-10" id="cards-container">
+                        <!-- Dynamic code will insert cards here -->
+                    </div>
+                </div>
+
+                <!-- Timeline indicator footers -->
+                <div class="flex justify-between items-center px-4 text-xs font-bold text-amber-600 tracking-wider pl-6">
+                    <span class="flex items-center gap-1.5 uppercase">
+                        <i class="fa-solid fa-chevron-down"></i> 가장 최근 (가장 나중에 일어난 사건)
+                    </span>
+                </div>
+
+                <!-- Control Panel -->
+                <div class="bg-slate-900 text-white rounded-2xl p-6 shadow-xl flex flex-col sm:flex-row justify-between items-center gap-4">
+                    <div>
+                        <h5 class="font-bold text-base text-amber-400">배열 완료하셨나요?</h5>
+                        <p class="text-xs text-slate-400 mt-1">상단에서 하단 순서로 사건이 나열되었는지 다시 한번 검토하세요.</p>
+                    </div>
+                    <div class="flex items-center gap-3 w-full sm:w-auto">
+                        <button id="reset-btn" onclick="scrambleCurrentCards()" class="w-full sm:w-auto px-5 py-3 border border-slate-700 hover:bg-slate-800 text-slate-300 font-bold rounded-xl text-sm transition-all flex items-center justify-center gap-2">
+                            <i class="fa-solid fa-arrow-rotate-right"></i> 다시 섞기
+                        </button>
+                        <button id="submit-btn" onclick="checkChronologyAnswer()" class="w-full sm:w-auto px-8 py-3 bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-slate-950 font-extrabold rounded-xl text-sm shadow-lg shadow-emerald-950/40 transition-all flex items-center justify-center gap-2">
+                            <i class="fa-solid fa-square-check"></i> 정답 확인하기
+                        </button>
+                        <button id="next-btn" onclick="loadNextQuiz()" class="hidden w-full sm:w-auto px-8 py-3 bg-gradient-to-r from-indigo-500 to-indigo-600 hover:from-indigo-400 hover:to-indigo-500 text-white font-extrabold rounded-xl text-sm shadow-lg shadow-indigo-950/40 transition-all flex items-center justify-center gap-2">
+                            <span>다음 문제 풀기</span> <i class="fa-solid fa-arrow-right"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Learning Panel / Explanation (Column 3) -->
+            <div class="lg:col-span-1 space-y-4">
+                <div class="bg-white rounded-2xl p-5 shadow-md border border-slate-200/80">
+                    <h3 class="text-lg font-bold text-slate-900 mb-3 flex items-center gap-2">
+                        <i class="fa-solid fa-lightbulb text-amber-500"></i> 실시간 피드백 노트
+                    </h3>
+                    <div id="explanation-box" class="text-sm text-slate-500 leading-relaxed text-center py-8">
+                        <div class="max-w-[200px] mx-auto mb-4 opacity-40">
+                            <i class="fa-solid fa-compass-drafting text-6xl text-slate-300"></i>
+                        </div>
+                        <p class="font-medium text-slate-600">카드를 알맞게 나열하고 정답 확인을 눌러주세요.</p>
+                        <p class="text-xs text-slate-400 mt-2">정답 여부와 상관없이 각 역사적 사건의 정확한 발생 연도와 상세 설명을 학습할 수 있는 오답노트가 제공됩니다.</p>
+                    </div>
+                </div>
+
+                <!-- Quick Help -->
+                <div class="bg-indigo-50/50 rounded-2xl p-5 border border-indigo-100">
+                    <h4 class="font-bold text-sm text-indigo-900 mb-1">스마트 조작법 팁!</h4>
+                    <p class="text-xs text-indigo-700 leading-relaxed">
+                        1. <strong>PC 유저:</strong> 마우스로 원하는 카드를 꾹 누른 뒤 아래위로 마우스를 끌면 직관적으로 이동할 수 있어요.<br>
+                        2. <strong>모바일 유저:</strong> 카드 우측의 <i class="fa-solid fa-arrow-up"></i> / <i class="fa-solid fa-arrow-down"></i> 화살표를 한번씩 터치하여 빠르게 줄 세우기가 가능해요!
+                    </p>
+                </div>
+            </div>
+
+        </div>
+    </section>
+
+</main>
+
+<script>
+    // Robust Korean Middle School 3rd grade syllabus historical dataset
+    const HISTORICAL_DATABASE = [
+        // --- UNIT 1: 선사시대~삼국의 성립 ---
+        {
+            id: 101,
+            unit: 1,
+            unitName: "선사시대~삼국의 성립",
+            year: -700000,
+            yearDisplay: "약 기원전 70만 년",
+            title: "구석기 시대 시작",
+            icon: "fa-hammer",
+            theme: "politics",
+            description: "한반도와 주변 지역에 인류가 살기 시작하며 주먹도끼 등 뗀석기를 쓰고 동굴이나 막집에 거주하며 수렵·채집 활동을 전개하였습니다."
+        },
+        {
+            id: 102,
+            unit: 1,
+            unitName: "선사시대~삼국의 성립",
+            year: -8000,
+            yearDisplay: "약 기원전 8000년",
+            title: "신석기 시대 시작",
+            icon: "fa-wheat-awn",
+            theme: "rebellion",
+            description: "간석기를 깎아 도구를 만들고 빗살무늬토기를 사용했으며, 농경과 목축(신석기 혁명)을 기점으로 정착 생활과 인류 생산 양식의 극적인 전환이 도래했습니다."
+        },
+        {
+            id: 103,
+            unit: 1,
+            unitName: "선사시대~삼국의 성립",
+            year: -2000,
+            yearDisplay: "약 기원전 2000년",
+            title: "청동기 시대 시작",
+            icon: "fa-shield-halved",
+            theme: "military",
+            description: "비파형 동검, 청동 거울, 반달 돌칼 등을 도입했고 사유 재산 제도가 발달하여 부족 간 계급 격차가 커지고 거대한 고인돌이 축조되었습니다."
+        },
+        {
+            id: 104,
+            unit: 1,
+            unitName: "선사시대~삼국의 성립",
+            year: -2333,
+            yearDisplay: "기원전 2333년",
+            title: "단군왕검의 고조선 건국",
+            icon: "fa-crown",
+            theme: "royal",
+            description: "홍익인간 사상 아래 우리 민족 최초의 국가가 건국되었습니다. 농경 사회 가치와 지배 기강을 바로잡기 위해 8조법을 제정하며 기틀을 다졌습니다."
+        },
+        {
+            id: 105,
+            unit: 1,
+            unitName: "선사시대~삼국의 성립",
+            year: -194,
+            yearDisplay: "기원전 194년",
+            title: "위만의 집권 (위만조선 성립)",
+            icon: "fa-gun",
+            theme: "military",
+            description: "중국의 변혁기에 철기 유이민 집단을 이끌고 들어온 위만이 준왕을 몰아내고 집권하여 고조선의 철기 수용을 가속화하고 중계 무역을 장악했습니다."
+        },
+        {
+            id: 106,
+            unit: 1,
+            unitName: "선사시대~삼국의 성립",
+            year: -57,
+            yearDisplay: "기원전 57년",
+            title: "신라의 건국 (사로국 성립)",
+            icon: "fa-gem",
+            theme: "royal",
+            description: "서라벌 주변의 여섯 토착 부족 연대를 바탕으로 박혁거세가 왕위에 등극하여 한반도 동남부 경주 평야 일대를 중심으로 정권을 확립했습니다."
+        },
+        {
+            id: 107,
+            unit: 1,
+            unitName: "선사시대~삼국의 성립",
+            year: -37,
+            yearDisplay: "기원전 37년",
+            title: "고구려의 건국",
+            icon: "fa-horse",
+            theme: "rebellion",
+            description: "부여 대소왕 세력의 견제를 피해 망명한 주몽(동명성왕)이 졸본 지역 토착민 세력과 힘을 합쳐 한반도 북부에 강인한 전사 국가를 건립했습니다."
+        },
+        {
+            id: 108,
+            unit: 1,
+            unitName: "선사시대~삼국의 성립",
+            year: -18,
+            yearDisplay: "기원전 18년",
+            title: "백제의 건국",
+            icon: "fa-building-columns",
+            theme: "royal",
+            description: "고구려 주몽의 아들 온조가 세력을 이끌고 한강의 우수한 수운적 요충지인 위례성에 정착하여 십제(백제)를 수립하고 초기 기틀을 세웠습니다."
+        },
+        {
+            id: 109,
+            unit: 1,
+            unitName: "선사시대~삼국의 성립",
+            year: 42,
+            yearDisplay: "서기 42년",
+            title: "금관가야의 건국 (가야 연맹 형성)",
+            icon: "fa-people-group",
+            theme: "treaty",
+            description: "낙동강 하구 비옥한 평야와 풍부한 철광 지대를 중심으로 김수로왕이 건국하였으며, 주변 6가야의 우두머리로서 가야 연맹을 주도했습니다."
+        },
+
+        // --- UNIT 2: 삼국의 성립~발해의 건국 ---
+        {
+            id: 201,
+            unit: 2,
+            unitName: "삼국의 성립~발해의 건국",
+            year: 313,
+            yearDisplay: "서기 313년",
+            title: "고구려 미천왕의 낙랑군 영토 축출",
+            icon: "fa-burst",
+            theme: "military",
+            description: "고구려 미천왕이 한나라 군현의 최후 흔적인 낙랑군 세력을 전적으로 한반도 밖으로 몰아내어 남진할 수 있는 전략적 터전을 닦았습니다."
+        },
+        {
+            id: 202,
+            unit: 2,
+            unitName: "삼국의 성립~발해의 건국",
+            year: 371,
+            yearDisplay: "서기 371년",
+            title: "백제 근초고왕의 평양성 공격 (최전성기)",
+            icon: "fa-crown",
+            theme: "royal",
+            description: "백제의 기세를 떨친 근초고왕이 북방 전선을 넓혀 평양성을 침공하고 고구려 고국원왕을 전사시키는 등 영토와 군사력에서 극성기를 보였습니다."
+        },
+        {
+            id: 203,
+            unit: 2,
+            unitName: "삼국의 성립~발해의 건국",
+            year: 372,
+            yearDisplay: "서기 372년",
+            title: "고구려 소수림왕의 중앙집권 개혁",
+            icon: "fa-scroll",
+            theme: "politics",
+            description: "외환을 극복하고 불교를 공식 수용하여 국가 사상을 수렴했으며, 유학 교육원 태학을 짓고 왕권 확립용 법률인 율령을 공포했습니다."
+        },
+        {
+            id: 204,
+            unit: 2,
+            unitName: "삼국의 성립~발해의 건국",
+            year: 400,
+            yearDisplay: "서기 400년",
+            title: "광개토대왕의 신라 지원 (왜 격퇴)",
+            icon: "fa-shield-halved",
+            theme: "military",
+            description: "신라를 괴롭히던 왜를 응징하기 위해 고구려 광개토대왕이 5만 원군을 급파하여 소탕하였고, 이 결과로 한반도 남부 국가들에 강력한 지배 영향력을 펼치기 시작했습니다."
+        },
+        {
+            id: 205,
+            unit: 2,
+            unitName: "삼국의 성립~발해의 건국",
+            year: 475,
+            yearDisplay: "서기 475년",
+            title: "장수왕의 한성 함락 (백제 웅진 천도)",
+            icon: "fa-building-shield",
+            theme: "military",
+            description: "평양 천도 후 무서운 기세로 남하한 장수왕이 백제의 첫 도읍인 한성을 점령하고 개로왕을 참하자, 백제 세력은 남쪽인 웅진(공주)으로 후퇴했습니다."
+        },
+        {
+            id: 206,
+            unit: 2,
+            unitName: "삼국의 성립~발해의 건국",
+            year: 551,
+            yearDisplay: "서기 551년",
+            title: "한강 하류 수복 및 나제동맹 파기",
+            icon: "fa-handshake-slash",
+            theme: "treaty",
+            description: "백제 성왕과 신라 진흥왕이 연합하여 한강을 되찾았으나 진흥왕이 조약을 훼방하고 한강 전부를 신라 차지로 선언하며 120년간의 나제동맹이 비극적으로 종결되었습니다."
+        },
+        {
+            id: 207,
+            unit: 2,
+            unitName: "삼국의 성립~발해의 건국",
+            year: 612,
+            yearDisplay: "서기 612년",
+            title: "살수대첩 발발",
+            icon: "fa-water",
+            theme: "military",
+            description: "당대에 천하를 통일했던 수나라의 30만 기동 별동대가 압박해오자 고구려 을지문덕 장군이 청천강(살수) 수공으로 대군을 휩쓸며 전멸적 참패를 주었습니다."
+        },
+        {
+            id: 208,
+            unit: 2,
+            unitName: "삼국의 성립~발해의 건국",
+            year: 645,
+            yearDisplay: "서기 645년",
+            title: "안시성 전투 승리",
+            icon: "fa-fort-awesome",
+            theme: "military",
+            description: "당 태종이 정예군을 대동해 고구려를 직격했으나 양만춘을 비롯한 안시성 방어군과 시민들이 대토산을 함락시키는 등 끈질긴 성동 투지로 패퇴시켰습니다."
+        },
+        {
+            id: 209,
+            unit: 2,
+            unitName: "삼국의 성립~발해의 건국",
+            year: 660,
+            yearDisplay: "서기 660년",
+            title: "백제 멸망 (사비성 함락)",
+            icon: "fa-skull-crossbones",
+            theme: "tragedy",
+            description: "나당연합군에 대치해 황산벌에서 계백의 5천 군사가 눈물겨운 결사항전을 보였으나, 마침내 수도 사비성이 함락되면서 사직이 침몰했습니다."
+        },
+        {
+            id: 210,
+            unit: 2,
+            unitName: "삼국의 성립~발해의 건국",
+            year: 668,
+            yearDisplay: "서기 668년",
+            title: "고구려 멸망 (평양성 함락)",
+            icon: "fa-skull-crossbones",
+            theme: "tragedy",
+            description: "연개소문 사후 발생한 권력 이탈과 경제 파탄의 시기를 노린 당·신라 연합군의 포위망 아래 평양 성문이 끝내 무너지며 멸망의 운명을 마주했습니다."
+        },
+        {
+            id: 211,
+            unit: 2,
+            unitName: "삼국의 성립~발해의 건국",
+            year: 676,
+            yearDisplay: "서기 676년",
+            title: "기벌포 전투 및 삼국통일 완성",
+            icon: "fa-dove",
+            theme: "peace",
+            description: "공동의 적이 사라진 뒤 한반도를 지배하려는 당나라 세력에 대항해 매소성과 금강 하구 기벌포전에서 승전하며 한반도 독자 주권 통일을 개막했습니다."
+        },
+
+        // --- UNIT 3: 발해의 건국~후삼국 통일 ---
+        {
+            id: 301,
+            unit: 3,
+            unitName: "발해의 건국~후삼국 통일",
+            year: 698,
+            yearDisplay: "서기 698년",
+            title: "대조영의 발해 건국",
+            icon: "fa-flag",
+            theme: "politics",
+            description: "고구려 무장 출신 대조영이 당을 탈피하여 영고탑과 동모산 아래 고구려 유목민 및 말갈족을 묶어 건국해 동방의 세력 구도를 재편했습니다."
+        },
+        {
+            id: 302,
+            unit: 3,
+            unitName: "발해의 건국~후삼국 통일",
+            year: 818,
+            yearDisplay: "9세기 초 (선왕대)",
+            title: "발해 '해동성국' 달성",
+            icon: "fa-gem",
+            theme: "royal",
+            description: "선왕 치세 하에 만주 대부분 지역과 연해주 영토를 완전히 장악하고 5경 체계를 완성하는 번영을 구가해 중국인들로부터 '바다 동편의 번영국'이라 칭송받았습니다."
+        },
+        {
+            id: 303,
+            unit: 3,
+            unitName: "발해의 건국~후삼국 통일",
+            year: 828,
+            yearDisplay: "서기 828년",
+            title: "장보고의 청해진 설치",
+            icon: "fa-anchor",
+            theme: "treaty",
+            description: "신라의 장수 장보고가 왕실 지원 속에 전라남도 완도에 청해진 해양 군사 기지를 열고 해적 무리를 소탕하며 해상 무역 번영로를 완전히 선점했습니다."
+        },
+        {
+            id: 304,
+            unit: 3,
+            unitName: "발해의 건국~후삼국 통일",
+            year: 889,
+            yearDisplay: "서기 889년",
+            title: "원종과 애노의 난 (신라 하대 농민 봉기)",
+            icon: "fa-fire-flame-curved",
+            theme: "rebellion",
+            description: "진성여왕 시기 실추된 세수 독촉에 격노한 상주 원종과 애노 일당이 거병하면서 지방 통제력이 전무했던 신라 쇠락의 총체적 봉기를 알렸습니다."
+        },
+        {
+            id: 305,
+            unit: 3,
+            unitName: "발해의 건국~후삼국 통일",
+            year: 900,
+            yearDisplay: "서기 900년",
+            title: "견훤의 후백제 건국",
+            icon: "fa-shield-cat",
+            theme: "politics",
+            description: "서남해 방위를 하던 무장 견훤이 신라 조정을 부정하고 완산주(전주)에 주둔하여 옛 백제의 상처를 치유하고 대의명분을 세우며 군사를 양성했습니다."
+        },
+        {
+            id: 306,
+            unit: 3,
+            unitName: "발해의 건국~후삼국 통일",
+            year: 901,
+            yearDisplay: "서기 901년",
+            title: "궁예의 후고구려 개창",
+            icon: "fa-eye",
+            theme: "rebellion",
+            description: "버림받은 신라 왕자이자 세력을 키운 승려 궁예가 호족 조력을 받아 송악(개성)을 본거지로 백성 구제를 칭하며 새 고구려국 수립을 공식화했습니다."
+        },
+        {
+            id: 307,
+            unit: 3,
+            unitName: "발해의 건국~후삼국 통일",
+            year: 918,
+            yearDisplay: "서기 918년",
+            title: "태조 왕건의 고려 건국",
+            icon: "fa-chess-rook",
+            theme: "royal",
+            description: "민심을 상실해 미륵 폭정을 일삼던 궁예를 수하 호족 공신들이 강제 퇴위시키고 대호족 왕건을 추대하여 평화 정국의 고려 왕조를 수립했습니다."
+        },
+        {
+            id: 308,
+            unit: 3,
+            unitName: "발해의 건국~후삼국 통일",
+            year: 926,
+            yearDisplay: "서기 926년",
+            title: "발해의 급작스러운 멸망",
+            icon: "fa-cloud-meatball",
+            theme: "tragedy",
+            description: "야망에 찬 요나라 거란군 기마 정예 세력의 고속 침입을 맞이하여, 권력 분쟁 피로감에 사로잡혀 있던 동방 대국 발해가 15일 만에 조기 소멸하였습니다."
+        },
+        {
+            id: 309,
+            unit: 3,
+            unitName: "발해의 건국~후삼국 통일",
+            year: 935,
+            yearDisplay: "서기 935년",
+            title: "신라 경순왕의 고려 자진 항복",
+            icon: "fa-hourglass-end",
+            theme: "peace",
+            description: "외환 침습을 더 이상 막아낼 여력이 없다고 인정한 신라 경순왕이 백성을 난국의 유혈 투쟁에서 구출하려 전권을 왕건에게 바치고 귀순했습니다."
+        },
+        {
+            id: 310,
+            unit: 3,
+            unitName: "발해의 건국~후삼국 통일",
+            year: 936,
+            yearDisplay: "서기 936년",
+            title: "고려의 후삼국 재통일 완성",
+            icon: "fa-handshake",
+            theme: "peace",
+            description: "후백제 내부 구원 다툼으로 귀부한 견훤을 사열해 선산 일리천 등지에서 신검 군대를 최후 축출하여 외세를 배제한 한반도 2차 통합국 고려를 완성했습니다."
+        },
+
+        // --- UNIT 4: 후삼국 통일~조선의 성립 ---
+        {
+            id: 401,
+            unit: 4,
+            unitName: "후삼국 통일~조선의 성립",
+            year: 956,
+            yearDisplay: "서기 956년",
+            title: "광종의 노비안검법 반포",
+            icon: "fa-file-shield",
+            theme: "politics",
+            description: "호족 세력들이 무단으로 사역화했던 종들을 판정하여 평민 신분으로 원상 복귀시켜 국고 세수를 늘리고 독자적 호족 사병 권한을 발탁했습니다."
+        },
+        {
+            id: 402,
+            unit: 4,
+            unitName: "후삼국 통일~조선의 성립",
+            year: 993,
+            yearDisplay: "서기 993년",
+            title: "서희의 거란 외교 담판 (강동 6주 확보)",
+            icon: "fa-comments",
+            theme: "treaty",
+            description: "소손녕의 침범 명분을 조목조목 지적하여 송나라 외교를 정리하는 타협 조건으로 압록강 국경 수비에 핵심인 강동 6주 영토권을 획득했습니다."
+        },
+        {
+            id: 403,
+            unit: 4,
+            unitName: "후삼국 통일~조선의 성립",
+            year: 1135,
+            yearDisplay: "서기 1135년",
+            title: "묘청의 서경 천도 운동",
+            icon: "fa-compass",
+            theme: "rebellion",
+            description: "자주 성격을 지닌 승려 묘청 일당이 퇴폐적인 개경 황실에서 평양인 서경으로 궁궐을 이전하려 거병했으나 문벌 김부식 군대에 진압당했습니다."
+        },
+        {
+            id: 404,
+            unit: 4,
+            unitName: "후삼국 통일~조선의 성립",
+            year: 1170,
+            yearDisplay: "서기 1170년",
+            title: "무신정변 발발",
+            icon: "fa-crosshairs",
+            theme: "military",
+            description: "묵인해왔던 문관 가문의 무단 멸시와 보급 고충에 결기한 정중부, 이의방의 호위 장수들이 대대적 칼바람을 일으켜 100년 무신의 집권기를 만들었습니다."
+        },
+        {
+            id: 405,
+            unit: 4,
+            unitName: "후삼국 통일~조선의 성립",
+            year: 1231,
+            yearDisplay: "서기 1231년",
+            title: "몽골의 고려 침입 개시",
+            icon: "fa-cloud-sun-rain",
+            theme: "tragedy",
+            description: "사신 처우를 문제 삼아 파견된 몽골 유목 정예군에 대항하여 최씨 정권은 강화도로 임시 천도하며 질긴 40년의 살육 항쟁과 소실기를 겪었습니다."
+        },
+        {
+            id: 406,
+            unit: 4,
+            unitName: "후삼국 통일~조선의 성립",
+            year: 1270,
+            yearDisplay: "서기 1270년",
+            title: "개경 환도 및 삼별초 저항권 대두",
+            icon: "fa-shield",
+            theme: "military",
+            description: "지쳐버린 황실과 조율 속에 무신 정권이 끝나고 한양에 가깝던 개경 복귀가 단행되자 배중손의 삼별초 호국 무사들이 진도와 제주의 섬을 오가며 항전을 기획했습니다."
+        },
+        {
+            id: 407,
+            unit: 4,
+            unitName: "후삼국 통일~조선의 성립",
+            year: 1356,
+            yearDisplay: "서기 1356년",
+            title: "공민왕의 대대적 반원 개혁 정국 선언",
+            icon: "fa-person-running",
+            theme: "politics",
+            description: "몽골 영향력 퇴행기를 맞이하여 친원파 기철 정당을 축출하고 고려 황실 기강을 다지며 영토 수복기관 쌍성총관부를 전적으로 진압 회복했습니다."
+        },
+        {
+            id: 408,
+            unit: 4,
+            unitName: "후삼국 통일~조선의 성립",
+            year: 1388,
+            yearDisplay: "서기 1388년",
+            title: "이성계의 위화도 회군 단행",
+            icon: "fa-arrows-spin",
+            theme: "military",
+            description: "요동 출정을 지시받았던 이성계가 압록강 위화도 수중 환경과 국력 무모성을 피력하며 방향을 개경으로 선회하여 최고 무장 최영을 제거하고 권력을 움켜쥐었습니다."
+        },
+        {
+            id: 409,
+            unit: 4,
+            unitName: "후삼국 통일~조선의 성립",
+            year: 1392,
+            yearDisplay: "서기 1392년",
+            title: "이성계의 조선 왕조 창건",
+            icon: "fa-crown",
+            theme: "royal",
+            description: "신진 정도전, 조준 등 개혁 사대부 사상의 후원을 토대로 쇠락한 공양왕을 강제 양위시켜 도읍을 한양으로 고치고 유학 이념의 조선을 출범시켰습니다."
+        }
+    ];
+</script>
+
+<div id="timeline-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl w-full max-w-4xl max-h-[90vh] flex flex-col shadow-2xl overflow-hidden border border-slate-200">
+        <!-- Modal Header -->
+        <div class="bg-gradient-academic text-white px-6 py-4 flex justify-between items-center">
+            <h3 class="font-extrabold text-lg flex items-center gap-2">
+                <i class="fa-solid fa-book text-amber-400"></i> 중3 교과서 핵심 사건 타임라인 사전
+            </h3>
+            <button onclick="toggleTimelineModal(false)" class="text-slate-400 hover:text-white transition-colors text-xl">
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+        </div>
+        
+        <!-- Search and Filter controls -->
+        <div class="p-4 bg-slate-50 border-b border-slate-200 flex flex-col md:flex-row gap-3">
+            <div class="relative flex-grow">
+                <i class="fa-solid fa-magnifying-glass absolute left-3 top-3.5 text-slate-400"></i>
+                <input type="text" id="timeline-search" oninput="filterDictionary()" placeholder="사건 이름 또는 내용 검색..." class="w-full pl-9 pr-4 py-2.5 rounded-lg border border-slate-300 text-sm focus:ring-indigo-500 focus:border-indigo-500 bg-white">
+            </div>
+            <select id="timeline-unit-filter" onchange="filterDictionary()" class="px-4 py-2.5 bg-white border border-slate-300 rounded-lg text-sm font-semibold focus:ring-indigo-500">
+                <option value="all">모든 단원 전체 보기</option>
+                <option value="1">단원 1. 선사시대~삼국의 성립</option>
+                <option value="2">단원 2. 삼국의 성립~발해의 건국</option>
+                <option value="3">단원 3. 발해의 건국~후삼국 통일</option>
+                <option value="4">단원 4. 후삼국 통일~조선의 성립</option>
+            </select>
+        </div>
+
+        <!-- Scrollable content -->
+        <div class="flex-grow overflow-y-auto p-6 space-y-6" id="dictionary-list">
+            <!-- Dynamically generated items -->
+        </div>
+
+        <!-- Footer -->
+        <div class="p-4 bg-slate-50 border-t border-slate-200 text-right">
+            <button onclick="toggleTimelineModal(false)" class="bg-slate-800 hover:bg-slate-700 text-white font-bold text-sm px-6 py-2.5 rounded-xl transition-all">
+                확인 후 닫기
+            </button>
+        </div>
+    </div>
+</div>
+
+<script>
+    // --- Global State Variables Declarations (Fixes ReferenceError) ---
+    let timerInterval = null;
+    let timerSeconds = 0;
+    let selectedUnits = [1, 2, 3, 4];
+    let selectedDifficulty = 4;
+    let currentQuizPool = [];
+    let activeQuestionSet = [];
+    let userOrderedSet = [];
+    let draggedElement = null;
+    let xpPoints = 0;
+    let streakCount = 0;
+
+    // Load and build elements on DOM Ready
+    window.addEventListener('DOMContentLoaded', () => {
+        // Load High Score from localStorage
+        const savedHighScore = parseInt(localStorage.getItem('hist_high_score') || 0);
+        document.getElementById('high-score').textContent = `${savedHighScore} XP`;
+        
+        // Build the timeline dictionary automatically
+        buildDictionary();
+    });
+
+    // Build timeline view inside Modal
+    function buildDictionary() {
+        const container = document.getElementById('dictionary-list');
+        if (!container) return;
+        container.innerHTML = '';
+
+        // Sort completely chronologically
+        const sortedDb = [...HISTORICAL_DATABASE].sort((a, b) => a.year - b.year);
+
+        const badgeColors = {
+            1: 'bg-indigo-100 text-indigo-800',
+            2: 'bg-teal-100 text-teal-800',
+            3: 'bg-rose-100 text-rose-800',
+            4: 'bg-amber-100 text-amber-800'
+        };
+
+        sortedDb.forEach(evt => {
+            const card = document.createElement('div');
+            card.className = 'dictionary-item flex gap-4 p-4 rounded-xl border border-slate-100 hover:bg-slate-50 transition-colors relative';
+            card.dataset.unit = evt.unit;
+            card.dataset.text = (evt.title + " " + evt.description).toLowerCase();
+
+            // Set Year Label with support for BCE/CE custom display
+            const displayYear = evt.yearDisplay || (evt.year > 0 ? '서기 ' + evt.year + '년' : '기원전 ' + Math.abs(evt.year) + '년');
+
+            card.innerHTML = `
+                <div class="flex-shrink-0 flex flex-col items-center justify-center bg-slate-100 rounded-xl px-3 py-2 text-center min-w-[100px] border border-slate-200">
+                    <span class="text-slate-400 text-xs"><i class="fa-solid ${evt.icon}"></i></span>
+                    <span class="font-extrabold text-indigo-700 text-sm mt-1 whitespace-nowrap">${displayYear}</span>
+                </div>
+                <div>
+                    <div class="flex flex-wrap items-center gap-2 mb-1">
+                        <span class="text-sm font-bold text-slate-900">${evt.title}</span>
+                        <span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${badgeColors[evt.unit]}">${evt.unitName}</span>
+                    </div>
+                    <p class="text-xs text-slate-600 leading-relaxed">${evt.description}</p>
+                </div>
+            `;
+            container.appendChild(card);
+        });
+    }
+
+    // Filter dictionary based on search input and dropdown selects
+    function filterDictionary() {
+        const query = document.getElementById('timeline-search').value.toLowerCase();
+        const unitFilter = document.getElementById('timeline-unit-filter').value;
+        const items = document.querySelectorAll('.dictionary-item');
+
+        items.forEach(item => {
+            const matchesQuery = item.dataset.text.includes(query);
+            const matchesUnit = (unitFilter === 'all') || (item.dataset.unit === unitFilter);
+
+            if (matchesQuery && matchesUnit) {
+                item.style.display = 'flex';
+            } else {
+                item.style.display = 'none';
+            }
+        });
+    }
+
+    // Toggle Timeline Modal
+    function toggleTimelineModal(show) {
+        playSound('click');
+        const modal = document.getElementById('timeline-modal');
+        if (show) {
+            modal.classList.remove('hidden');
+        } else {
+            modal.classList.add('hidden');
+        }
+    }
+
+    function startGame() {
+        playSound('click');
+        
+        // 1. Fetch Selected Chapters
+        const selectedCheckboxes = document.querySelectorAll('input[name="units"]:checked');
+        if (selectedCheckboxes.length === 0) {
+            alert('최소 1개 이상의 대단원을 체크해주셔야 게임을 진행할 수 있습니다.');
+            return;
+        }
+
+        selectedUnits = Array.from(selectedCheckboxes).map(cb => parseInt(cb.value));
+
+        // 2. Fetch Difficulty
+        const selectedDiffRadio = document.querySelector('input[name="difficulty"]:checked');
+        selectedDifficulty = parseInt(selectedDiffRadio.value);
+
+        // 3. Assemble Filtered Database Pool
+        currentQuizPool = HISTORICAL_DATABASE.filter(evt => selectedUnits.includes(evt.unit));
+
+        // Check if pool is large enough
+        if (currentQuizPool.length < selectedDifficulty) {
+            alert(`선택한 범위의 역사 사건이 부족합니다. 더 많은 단원을 고르거나 난이도를 낮춰주세요. (현재 선택된 단원 사건 수: ${currentQuizPool.length}개 / 배치 필요 개수: ${selectedDifficulty}개)`);
+            return;
+        }
+
+        // 4. Update Header UI elements
+        const activeUnitsText = selectedUnits.map(u => {
+            if (u === 1) return "선사~삼국성립";
+            if (u === 2) return "삼국~발해건국";
+            if (u === 3) return "발해~후삼국통일";
+            if (u === 4) return "후삼국~조선성립";
+        }).join(", ");
+        document.getElementById('game-active-units').innerHTML = `<i class="fa-solid fa-bookmark text-amber-500"></i> ${activeUnitsText}`;
+
+        // 5. Swap views
+        document.getElementById('setup-view').classList.add('hidden');
+        document.getElementById('game-view').classList.remove('hidden');
+
+        // Reset score & timer values
+        timerSeconds = 0;
+        clearInterval(timerInterval);
+        timerInterval = setInterval(updateTimer, 1000);
+
+        // Load Quiz
+        loadNextQuiz();
+    }
+
+    // TIMER logic
+    function updateTimer() {
+        timerSeconds++;
+        const mins = String(Math.floor(timerSeconds / 60)).padStart(2, '0');
+        const secs = String(timerSeconds % 60).padStart(2, '0');
+        document.getElementById('game-timer').textContent = `${mins}:${secs}`;
+    }
+
+    function exitToLobby() {
+        playSound('click');
+        clearInterval(timerInterval);
+        document.getElementById('setup-view').classList.remove('hidden');
+        document.getElementById('game-view').classList.add('hidden');
+    }
+</script>
+
+<script>
+    // Load a brand new random set of non-identical timeline cards
+    function loadNextQuiz() {
+        // Clear old feedbacks
+        document.getElementById('explanation-box').innerHTML = `
+            <div class="max-w-[200px] mx-auto mb-4 opacity-40">
+                <i class="fa-solid fa-hourglass-half text-6xl text-slate-300 animate-pulse"></i>
+            </div>
+            <p class="font-medium text-slate-600">카드를 알맞은 순서로 정렬해 보세요!</p>
+            <p class="text-xs text-slate-400 mt-2">위에서부터 아래로 먼저 발생한 순대로 나열하세요. 드래그 앤 드롭 또는 화살표 버튼 사용 가능합니다.</p>
+        `;
+
+        // Configure UI buttons status
+        document.getElementById('submit-btn').classList.remove('hidden');
+        document.getElementById('reset-btn').classList.remove('hidden');
+        document.getElementById('next-btn').classList.add('hidden');
+
+        // Choose randomly N distinct events
+        let shuffledPool = [...currentQuizPool].sort(() => 0.5 - Math.random());
+        activeQuestionSet = shuffledPool.slice(0, selectedDifficulty);
+
+        // Scramble order to make sure it's scrambled initially
+        scrambleCurrentCards();
+    }
+
+    // Re-scramble current active set and render
+    function scrambleCurrentCards() {
+        playSound('swap');
+        
+        let scrambled = [...activeQuestionSet];
+        // Ensure that it's actually shuffled (not accidently in perfectly correct order)
+        let tries = 0;
+        while (tries < 10) {
+            scrambled.sort(() => 0.5 - Math.random());
+            
+            // Check if scrambled matches actual chronological sorted order
+            const isChronological = isSequentiallySorted(scrambled);
+            if (!isChronological || activeQuestionSet.length <= 1) {
+                break;
+            }
+            tries++;
+        }
+
+        userOrderedSet = scrambled;
+        renderTimelineCards();
+    }
+
+    // Helper to check if a set of cards is sorted correctly by year
+    function isSequentiallySorted(arr) {
+        for (let i = 0; i < arr.length - 1; i++) {
+            if (arr[i].year > arr[i+1].year) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // Theme matching for UI Cards
+    function getThemeClasses(theme) {
+        switch(theme) {
+            case 'royal': return { bg: 'border-l-indigo-500 bg-indigo-50/30', icon: 'text-indigo-600 bg-indigo-100' };
+            case 'military': return { bg: 'border-l-rose-500 bg-rose-50/30', icon: 'text-rose-600 bg-rose-100' };
+            case 'treaty': return { bg: 'border-l-amber-500 bg-amber-50/30', icon: 'text-amber-600 bg-amber-100' };
+            case 'politics': return { bg: 'border-l-sky-500 bg-sky-50/30', icon: 'text-sky-600 bg-sky-100' };
+            case 'rebellion': return { bg: 'border-l-emerald-500 bg-emerald-50/30', icon: 'text-emerald-600 bg-emerald-100' };
+            case 'tragedy': return { bg: 'border-l-slate-700 bg-slate-100/50', icon: 'text-slate-600 bg-slate-200' };
+            case 'protest': return { bg: 'border-l-purple-500 bg-purple-50/30', icon: 'text-purple-600 bg-purple-100' };
+            default: return { bg: 'border-l-slate-500 bg-slate-50', icon: 'text-slate-600 bg-slate-100' };
+        }
+    }
+
+    // Render the interactive timeline layout
+    function renderTimelineCards() {
+        const container = document.getElementById('cards-container');
+        if (!container) return;
+        container.innerHTML = '';
+
+        userOrderedSet.forEach((item, index) => {
+            const themes = getThemeClasses(item.theme);
+            const card = document.createElement('div');
+            card.className = `history-card bg-white p-4 rounded-xl border-y border-r border-l-4 ${themes.bg} shadow-sm border-slate-200/80 flex items-center justify-between gap-4 cursor-grab active:cursor-grabbing relative`;
+            card.draggable = true;
+            card.dataset.index = index;
+            card.dataset.id = item.id;
+
+            // HTML structure including modern icons and arrows for touch devices
+            card.innerHTML = `
+                <div class="flex items-center gap-3 flex-grow pointer-events-none select-none">
+                    <!-- Drag Handle -->
+                    <div class="text-slate-300 px-1 cursor-grab">
+                        <i class="fa-solid fa-grip-vertical text-lg"></i>
+                    </div>
+                    
+                    <!-- Icon Indicator -->
+                    <div class="w-10 h-10 rounded-xl flex items-center justify-center ${themes.icon} flex-shrink-0 text-base">
+                        <i class="fa-solid ${item.icon}"></i>
+                    </div>
+
+                    <!-- Content Text -->
+                    <div>
+                        <span class="text-xs font-bold text-slate-400 block tracking-tight uppercase">${item.unitName}</span>
+                        <h4 class="text-slate-800 font-bold text-sm md:text-base leading-snug mt-0.5">${item.title}</h4>
+                    </div>
+                </div>
+
+                <!-- Control Buttons for Mobile / Precision Arrangement -->
+                <div class="flex items-center gap-1.5 flex-shrink-0">
+                    <button onclick="moveCard(${index}, -1)" class="w-8 h-8 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-indigo-600 border border-slate-200 flex items-center justify-center transition-colors" title="위로 이동">
+                        <i class="fa-solid fa-arrow-up text-xs"></i>
+                    </button>
+                    <button onclick="moveCard(${index}, 1)" class="w-8 h-8 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-indigo-600 border border-slate-200 flex items-center justify-center transition-colors" title="아래로 이동">
+                        <i class="fa-solid fa-arrow-down text-xs"></i>
+                    </button>
+                </div>
+            `;
+
+            // HTML5 Drag and Drop Events configuration
+            card.addEventListener('dragstart', handleDragStart);
+            card.addEventListener('dragover', handleDragOver);
+            card.addEventListener('dragenter', handleDragEnter);
+            card.addEventListener('dragleave', handleDragLeave);
+            card.addEventListener('drop', handleDrop);
+            card.addEventListener('dragend', handleDragEnd);
+
+            container.appendChild(card);
+        });
+    }
+
+    // Precision arrow adjustments (Useful for mobile & touch accessibilities)
+    function moveCard(index, direction) {
+        event.stopPropagation(); // Avoid triggering any card level click
+        
+        const newIndex = index + direction;
+        if (newIndex < 0 || newIndex >= userOrderedSet.length) return; // Out of bounds
+
+        // Swap state arrays
+        const temp = userOrderedSet[index];
+        userOrderedSet[index] = userOrderedSet[newIndex];
+        userOrderedSet[newIndex] = temp;
+
+        playSound('swap');
+        renderTimelineCards();
+    }
+
+    function handleDragStart(e) {
+        draggedElement = this;
+        this.classList.add('dragging');
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/html', this.innerHTML);
+    }
+
+    function handleDragOver(e) {
+        if (e.preventDefault) {
+            e.preventDefault();
+        }
+        return false;
+    }
+
+    function handleDragEnter(e) {
+        if (this !== draggedElement) {
+            this.classList.add('drop-target');
+        }
+    }
+
+    function handleDragLeave(e) {
+        this.classList.remove('drop-target');
+    }
+
+    function handleDrop(e) {
+        e.stopPropagation();
+        
+        if (draggedElement !== this) {
+            const dragIdx = parseInt(draggedElement.dataset.index);
+            const dropIdx = parseInt(this.dataset.index);
+
+            // Reconstruct modern array with shifted indices
+            const itemToMove = userOrderedSet[dragIdx];
+            userOrderedSet.splice(dragIdx, 1);
+            userOrderedSet.splice(dropIdx, 0, itemToMove);
+
+            playSound('swap');
+            renderTimelineCards();
+        }
+        return false;
+    }
+
+    function handleDragEnd(e) {
+        this.classList.remove('dragging');
+        const cards = document.querySelectorAll('.history-card');
+        cards.forEach(c => c.classList.remove('drop-target'));
+    }
+</script>
+
+<script>
+    // Analyze user input order compared to sorted correct chronological flow
+    function checkChronologyAnswer() {
+        // Create sorted benchmark array
+        const sortedSet = [...activeQuestionSet].sort((a, b) => a.year - b.year);
+        
+        // Check equality
+        let isCorrect = true;
+        for (let i = 0; i < userOrderedSet.length; i++) {
+            if (userOrderedSet[i].id !== sortedSet[i].id) {
+                isCorrect = false;
+                break;
+            }
+        }
+
+        // Complete educational list with explanation notes
+        const explanationBox = document.getElementById('explanation-box');
+        if (!explanationBox) return;
+        explanationBox.innerHTML = '';
+
+        // Header for explanations
+        const outcomeHeader = document.createElement('div');
+        outcomeHeader.className = 'text-center mb-4';
+
+        if (isCorrect) {
+            playSound('success');
+            
+            // Score calculations based on difficulty
+            const basePoints = selectedDifficulty * 10;
+            streakCount++;
+            const streakBonus = Math.floor(streakCount / 3) * 5;
+            const pointsEarned = basePoints + streakBonus;
+            xpPoints += pointsEarned;
+
+            // Save High Score inside localstorage
+            const currentHighScore = parseInt(localStorage.getItem('hist_high_score') || 0);
+            if (xpPoints > currentHighScore) {
+                localStorage.setItem('hist_high_score', xpPoints);
+                const highScoreEl = document.getElementById('high-score');
+                if (highScoreEl) highScoreEl.textContent = `${xpPoints} XP`;
+            }
+
+            document.getElementById('current-score').textContent = `${xpPoints} XP`;
+            document.getElementById('streak-count').textContent = streakCount;
+
+            outcomeHeader.innerHTML = `
+                <div class="inline-flex items-center justify-center w-14 h-14 bg-emerald-100 text-emerald-600 rounded-full text-2xl mb-2 animate-bounce">
+                    <i class="fa-solid fa-circle-check"></i>
+                </div>
+                <h4 class="font-extrabold text-lg text-emerald-600">완벽한 역사적 통찰력!</h4>
+                <p class="text-xs text-slate-500 mt-1">완벽하게 사건 연도 정렬을 성공했습니다. <span class="text-emerald-600 font-bold">+${pointsEarned} XP 획득</span></p>
+            `;
+            
+            // Fire success styles on active cards
+            const renderedCards = document.querySelectorAll('.history-card');
+            renderedCards.forEach((c) => {
+                c.className = c.className.replace(/border-l-\w+-500/, 'border-l-emerald-500');
+                c.classList.add('bg-emerald-50/20', 'border-emerald-300');
+            });
+
+        } else {
+            playSound('fail');
+            streakCount = 0;
+            document.getElementById('streak-count').textContent = streakCount;
+
+            outcomeHeader.innerHTML = `
+                <div class="inline-flex items-center justify-center w-14 h-14 bg-rose-100 text-rose-600 rounded-full text-2xl mb-2 animate-shake">
+                    <i class="fa-solid fa-circle-xmark"></i>
+                </div>
+                <h4 class="font-extrabold text-lg text-rose-600">아쉬운 정렬 실패</h4>
+                <p class="text-xs text-slate-500 mt-1">사건들의 인과관계가 조금 꼬인 모양이군요. 우측 피드백과 연도를 참고해 복습해 보세요!</p>
+            `;
+
+            // Highlight errors on cards and inject year tags directly into view
+            const renderedCards = document.querySelectorAll('.history-card');
+            renderedCards.forEach((c, i) => {
+                const currentCardId = parseInt(c.dataset.id);
+                const correctIndex = sortedSet.findIndex(item => item.id === currentCardId);
+                
+                // inject visual correct status badge
+                const isItemInCorrectPosition = (correctIndex === i);
+                if (isItemInCorrectPosition) {
+                    c.classList.add('bg-emerald-50/10', 'border-emerald-200');
+                } else {
+                    c.classList.add('bg-rose-50/20', 'border-rose-300', 'shake-element');
+                    c.className = c.className.replace(/border-l-\w+-500/, 'border-l-rose-500');
+                }
+            });
+        }
+
+        explanationBox.appendChild(outcomeHeader);
+
+        // Append historical educational cards step by step for visual reading
+        const explanationList = document.createElement('div');
+        explanationList.className = 'space-y-4 mt-4 text-left';
+        
+        // We always show the sequence sorted chronologically for learning
+        sortedSet.forEach((item, index) => {
+            const expItem = document.createElement('div');
+            expItem.className = 'p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs hover:bg-indigo-50/30 transition-colors';
+            
+            // Set Year Label with support for BCE/CE custom display
+            const displayYear = item.yearDisplay || (item.year > 0 ? '서기 ' + item.year + '년' : '기원전 ' + Math.abs(item.year) + '년');
+
+            expItem.innerHTML = `
+                <div class="flex justify-between items-center mb-1">
+                    <span class="font-extrabold text-indigo-700 text-sm">${displayYear}</span>
+                    <span class="text-[10px] text-slate-400 font-semibold">${index + 1}순위</span>
+                </div>
+                <h6 class="font-bold text-slate-900 text-xs mb-1">${item.title}</h6>
+                <p class="text-slate-600 leading-normal text-[11px]">${item.description}</p>
+            `;
+            explanationList.appendChild(expItem);
+        });
+
+        explanationBox.appendChild(explanationList);
+
+        // Control buttons toggle
+        document.getElementById('submit-btn').classList.add('hidden');
+        document.getElementById('reset-btn').classList.add('hidden');
+        document.getElementById('next-btn').classList.remove('hidden');
+    }
+</script>
+
+<style>
+    /* Elegant soft CSS animations for interactions */
+    @keyframes fadeIn {
+        from { opacity: 0; transform: translateY(10px); }
+        to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-fade-in {
+        animation: fadeIn 0.4s ease-out forwards;
+    }
+
+    @keyframes shake {
+        0%, 100% { transform: translateX(0); }
+        25% { transform: translateX(-4px); }
+        75% { transform: translateX(4px); }
+    }
+    .shake-element {
+        animation: shake 0.3s ease-in-out;
+    }
+</style>
+
+<!-- Footer component -->
+<footer class="bg-slate-900 text-slate-400 py-8 px-4 text-center text-xs border-t border-slate-800">
+    <div class="max-w-6xl mx-auto space-y-3">
+        <p class="text-slate-500">본 교과 콘텐츠는 대한민국 중학교 3학년 역사 교육과정 및 검인정 교과서의 주요 대단원을 기반으로 구조화되었습니다.</p>
+        <p>© 2026 역사 타임라인 크로노스 학습 메이트. 미래의 사학자를 위하여.</p>
+    </div>
+</footer>
+
+</body>
+</html>
